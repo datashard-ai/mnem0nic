@@ -6,6 +6,49 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
+### Changed
+
+- **Search by meaning now works in more than 100 languages, and across them.** The search model is now
+  `blink-multilingual-64M` (Minish, MIT licence) in place of `potion-retrieval-32M`, which was English only. A
+  question in one language finds a note in another: an Italian question finds an English note, and an English
+  question an Italian one. Search in English is unchanged: the right note comes first as often as before, and
+  words still hold the first places.
+- **The search model is 268 MB, downloaded once.** The old one was 130 MB. `mnem0nic install` and
+  `mnem0nic embed` download it as before. Each of its three files is checked against a fixed size and checksum
+  after the download, and a download that does not match is refused.
+- **After you upgrade, you do nothing.** The background process downloads the new model by itself, once, the next
+  time it starts. A turn that ends in Claude Code or Codex starts it, so this works with notes off and with no
+  paired Mac too. It does so only when the new model is missing, the old model's folder is there, and the new
+  model has never been placed in your memory before. So a normal upgrade fetches it, and these are left alone: a
+  memory set up with `--no-model`, one where you deleted the old model's folder before upgrading, and one where
+  you delete the new model's folder after the upgrade, to switch search by meaning off (also after
+  `mnem0nic reindex`). Until the download finishes,
+  search matches words only. When the model is there, the background process indexes every note by meaning
+  again, and until it is done search by meaning covers only the notes indexed so far (the old and new indexes
+  are never mixed, and search by words is not affected). On our test Mac (an M5), a store of about 190,000 records took under a minute in all, download
+  included. `mnem0nic doctor` says when the new model is still downloading or missing.
+- **The download is careful with your disk and your network.** It asks for about 800 MB of free disk space (the
+  download, and room for the new index) and with less it waits, logs it, and `mnem0nic doctor` says how much it
+  needs and how much there is. If the disk fills during the download, the half-downloaded files are deleted.
+  If the download fails, for example offline, or no data arrives for 60 seconds, it is tried again every 30
+  minutes while the background process runs, and `mnem0nic embed` fetches the model at once. A slow connection
+  is not cut off while data keeps arriving. It runs in a process of its own,
+  so a stalled download never blocks `mnem0nic embed`, and stopping the background process stops it. A model
+  folder you left incomplete is moved aside (`...incomplete-<time>`) instead of making the download fail
+  again. `mnem0nic embed` says when it waits for a download that is already in progress.
+- **A memory service or container fetches the new model when it starts after the upgrade,** by the same rules.
+  With no route to the internet, search stays on words only and it tries again every 30 minutes.
+- **Replacing the old model's vectors holds your store for less time.** They are dropped in one step: 1.4 s
+  instead of 4.5 s on a store of 191,535 vectors (measured on a debug build), where a hook or a save waits at
+  most 5 s for the store.
+- **The old model's folder stays, and you can remove it by hand.** It is
+  `~/.local/share/mnem0nic/models/potion-retrieval-32M-6fc8051f` (130 MB; under `$MNEM0NIC_HOME` instead if you
+  set it). It is needed only to go back to 0.11: with it there, the older release finds its model and needs no
+  download. Remove it only once `mnem0nic doctor` shows the new search model present: removing it while the
+  download is still pending stops the automatic download, and `mnem0nic embed` then fetches the model.
+
 ## [0.11.0] - 2026-11-23
 
 ### Added
@@ -546,7 +589,8 @@ First public release.
   your history over.
 - **Install script** that checks each download's SHA-256 checksum.
 
-[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.12.0
 [0.11.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.11.0
 [0.10.1]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.10.1
 [0.10.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.10.0

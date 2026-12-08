@@ -57,7 +57,7 @@ Then restart Claude Code or Codex. That's it.
 - The first command downloads the latest release, checks its SHA-256 checksum and puts `mnem0nic`
   in `~/.local/bin`.
 - The second sets mnem0nic up for all your projects, in each CLI signed in with its own paid plan,
-  after a dated backup of each settings file it changes, and downloads the search model (130 MB, once)
+  after a dated backup of each settings file it changes, and downloads the search model (268 MB, once)
   for search by meaning.
 - **Coming from claude-mem?** `mnem0nic install` finds your claude-mem history and offers to import
   it. Press Enter.
@@ -264,7 +264,10 @@ creates `/etc/mnem0nic/env`, readable only by root, for them), then start the se
 must be `https`, except for a provider on the same machine, and a redirect is never followed, so the key
 cannot be sent anywhere else. With the door on and no token set, the daemon refuses to start. The daemon
 does not exit when idle while the door is on. `sudo -u mnem0nic mnem0nic --home /var/lib/mnem0nic embed`
-downloads the search model, as on a Mac.
+downloads the search model, as on a Mac. After an upgrade that changes the search model, the service fetches the new
+one by itself when it starts, by the same rule as on a Mac (the old model's folder must still be there and the
+disk needs about 800 MB free). With no route to the internet, search stays on words only and the service tries again every 30
+minutes; the `embed` command above fetches the model at once.
 
 `save` answers `{"ok": true, "extraction": ...}`: `"off"` for a verbatim save; for an extract save,
 `"queued"`, or no note at all, with the record saved either way: `"unavailable"` when no provider URL or key
@@ -366,8 +369,11 @@ conversations and checkpoints; the records you save are searched through the doo
 mnem0nic` puts that right. `embed` is the one command for `run`, as it never calls the daemon.
 
 **Upgrade:** change `VERSION` and both checksums in `compose.yaml`, then `docker compose build` and
-`docker compose up -d`. The store and `config.toml` stay. A store written by a newer mnem0nic is refused by
-an older one, as on a Mac. **Stop:** `docker compose stop`, and `docker compose start` to run it again;
+`docker compose up -d`. The store and `config.toml` stay. When the new release changes the search model, the
+service downloads it by itself when it starts, if the volume still holds the old model's folder, and the container needs a route to
+the internet for that; without one, search stays on words only and the service tries again every 30 minutes.
+`docker compose run --rm mnem0nic embed` fetches the model at once. A store written by a newer mnem0nic is
+refused by an older one, as on a Mac. **Stop:** `docker compose stop`, and `docker compose start` to run it again;
 `docker compose down` removes the container and keeps the store.
 
 **Read these before you rely on it:**
@@ -766,7 +772,8 @@ mnem0nic doctor
   if that is more than 7 days ago.
 - **The background process:** whether it is running, and if so, whether it is the same build as the program.
   A background process that has left its record behind but does not answer is a warning.
-- **The search model:** that it is downloaded. Without it, search matches words only. The re-ranker is
+- **The search model:** that it is downloaded, and, after an upgrade that changes the model, whether the new
+  one is still downloading or missing. Without it, search matches words only. The re-ranker is
   shown as on or off, but never as a warning.
 - **Notes and background jobs:** how many notes there are and how recent the newest is, and the background
   jobs (notes, embedding, sync): how many are waiting, whether the oldest has waited more than an hour,
@@ -996,6 +1003,25 @@ logged again.
 Upgrade by running the install command again, then `mnem0nic install`, then restart Claude Code or
 Codex: a session keeps the mnem0nic MCP server it started with until you restart it. Your memory,
 settings and pairings are kept.
+
+When a release changes the search model, the background process downloads the new one by itself, once, when it
+next starts (a turn that ends in Claude Code or Codex starts it, with notes off and with no paired Mac too). It
+does so only when the new model is missing, the old model's folder is there, and the new model has never been
+placed in your memory before. So a normal upgrade fetches it, and these are left alone: a memory set up with
+`--no-model`, one where you deleted the old model's folder before upgrading, and one where you delete the new
+model's folder after the upgrade, to switch search by meaning off (also after `mnem0nic reindex`). It asks for about 800 MB of free disk space
+(the download, and room for the new index), and with less it waits. Each file is checked against a fixed size
+and checksum, and a model folder you left incomplete is moved aside. Until the download finishes, search matches
+words only. If the download fails, for example offline, it is tried again every 30 minutes while the background
+process runs, and `mnem0nic embed` fetches the model at once (it says when it waits for a download already in
+progress). Once the model is there, the background process indexes your notes by meaning again; on our test
+Mac, about 190,000 records took under a minute, download included. `mnem0nic doctor` says when the new model is
+still downloading or missing, and how much disk space it needs when there is too little. The old model's folder
+stays in `~/.local/share/mnem0nic/models`. You can remove it by hand if you do not plan to go back to the older
+release, but only once `mnem0nic doctor` shows the new search model present: removing it while the download is
+still pending stops the automatic download, and `mnem0nic embed` then fetches the model. While your notes are
+indexed again, search by meaning covers only the notes indexed so far (the old and new indexes are never mixed),
+and search by words is not affected.
 
 ```sh
 mnem0nic uninstall            # removes the hooks and MCP server, keeps your memory
