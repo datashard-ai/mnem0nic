@@ -6,6 +6,46 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
+### Before you upgrade
+
+- **The upgrade of your memory is one way.** The first run changes the format of the search index, and an older
+  mnem0nic cannot open it afterwards. To be able to go back, stop the background process
+  (`mnem0nic daemon stop`), copy `~/.local/share/mnem0nic` somewhere else, and then upgrade.
+- **Upgrade every paired Mac before you use `mnem0nic forget`.** Until your first delete, a Mac on 0.12 goes on
+  syncing. After it, that Mac receives nothing logged after the delete, notes and sessions too, until you
+  upgrade it.
+- **Restart open Claude Code and Codex sessions after the upgrade.** Each keeps the memory server it started with.
+
+### Added
+
+- **After Claude Code compacts a chat, the agent gets your own requests back, in your words.** The text a session
+  starts with then opens with what you asked in that session, up to 3,000 characters, the newest and the first
+  kept when they do not all fit. `[context] compaction_note = false` switches it off.
+- **Notes wait for a usage limit instead of being lost.** When a limit or a sign-out stops the note calls,
+  mnem0nic waits until the time the message gives, or 30 minutes, and tries one call before the rest. Any other
+  failure is tried again after 5 minutes, 30 minutes and 2 hours. `mnem0nic doctor` and the start of a session
+  say what is waiting.
+- **`mnem0nic notes retry` writes the notes that failed for good.** It says how many calls that takes on your plan
+  and asks first. `--since DATE` takes only the newer ones.
+- **`mnem0nic forget` deletes for good:** a note, a session, a project, or every project that lives only in
+  temporary folders. It shows what goes and asks first. The text is removed from the files and the search index,
+  no import, rebuild, sync or restore brings it back, and your paired Macs delete it too. Either Mac can delete
+  what the other wrote. It does not touch Claude Code's own chat files, claude-mem's database, a backup you made,
+  or the old data a restore set aside. The first delete rewrites the whole index and can take a minute.
+- **`mnem0nic backup` and `mnem0nic restore` copy your memory out and put it back,** checked file by file. A
+  restore over a store that holds data needs `--replace`, and moves the old data aside instead of deleting it. A
+  restore that is stopped half way is finished or undone by the next one, by `mnem0nic reindex`, or by the
+  background process. Notes this Mac wrote after the backup are only in the data set aside.
+- **`mnem0nic stats` shows what is stored,** per project and in all, and **`mnem0nic export`** writes your notes,
+  summaries, to-dos and checkpoints as files you can read.
+
+### Fixed
+
+- **Claude Code's summaries of a compacted chat are no longer stored as if you had typed them.** The ones already
+  stored stay in the files but no longer show up in search, in `sessions` or in the counts.
+
 ## [0.12.0] - 2026-12-08
 
 ### Changed
@@ -589,7 +629,8 @@ First public release.
   your history over.
 - **Install script** that checks each download's SHA-256 checksum.
 
-[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.13.0
 [0.12.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.12.0
 [0.11.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.11.0
 [0.10.1]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.10.1

@@ -100,6 +100,8 @@ Intel Macs and Windows are not supported. Linux on x86_64 is supported for the m
   server of ours.
 - 🙈 **Keep things out.** Wrap text in `<private>` tags, or exclude a whole project, and it is never
   stored.
+- 🗑️ **Delete for good, copy, restore.** `forget` deletes a note, a session or a project here and on the Macs
+  paired with this one; `backup` and `restore` copy your memory out and put it back, checked file by file.
 - 💳 **Your own subscription.** Notes go through the paid plan you already use: your Claude plan for
   Claude Code, your ChatGPT plan for Codex. Never an API key on your Macs, so never a per-token bill; the
   opt-in [memory service](#running-as-a-memory-service) is the one exception, with a key you set.
@@ -174,7 +176,12 @@ flowchart LR
    still recorded, and its notes still go through your plan. A Claude Code session on Amazon Bedrock, Google Vertex
    or Microsoft Foundry is not recorded.
 3. **Recall.** A new session starts with recent context for the project. During it, the MCP tools let
-   the agent search past sessions, read notes and timelines, and keep to-do lists.
+   the agent search past sessions, read notes and timelines, and keep to-do lists. When Claude Code has just
+   compacted a chat, the start text also lists your own requests of that session, in your words, so the
+   thread is not lost (see [Configuration](#configuration) to turn it off).
+
+If a note call is stopped by a usage limit or a sign-out, mnem0nic waits and tries again instead of losing
+the note: see [When Notes Fail](#when-notes-fail).
 
 A background process starts when it is needed, writes the notes, holds the embedding model, and exits
 after 15 idle minutes. It listens only on `127.0.0.1`, with a private token, unless you turn on the
@@ -207,6 +214,12 @@ in the background.
   Mac connects.
 - **Three or more Macs:** pair every pair. A Mac's notes reach another only when the two are on the same
   network at the same time.
+- **Deleting:** what you delete with `mnem0nic forget` is sent to your paired Macs, which delete it too
+  and never take it back from a Mac that still holds it. A Mac that was away deletes it when it next meets
+  the Mac that made the delete. Update every paired Mac before you use `forget`: a Mac on an older version
+  is told to update and is sent no deletion, and nothing logged after the first delete (notes and sessions
+  too), until it has. See
+  [Seeing, Copying and Deleting What Is Stored](#seeing-copying-and-deleting-what-is-stored).
 - **Upgrading:** Macs on different versions keep syncing. A record a Mac can't read yet waits on it and is
   added after you upgrade it; `mnem0nic doctor` says which Mac to upgrade. Bring every paired Mac to this
   release before any later one.
@@ -472,6 +485,13 @@ mnem0nic's own tools, over the word-for-word conversations:
   the results of memory tools, calls to Datashard's tools, text inside `<private>` tags, and secrets
   that redaction recognises.
 - **Nothing goes to us.** No account, no telemetry, no server of ours.
+- **Deleting:** `mnem0nic forget` removes a note, a session or a project from the files, the search index
+  and the notes waiting to be written, here and on your paired Macs. It does not touch Claude Code's own
+  chat files, claude-mem's database, a backup you made, or the folder a restore moved aside: remove those
+  yourself ([Seeing, Copying and Deleting What Is Stored](#seeing-copying-and-deleting-what-is-stored)).
+- **Backups:** `mnem0nic backup` copies your record files into a folder you choose and never into the
+  store. It leaves out this Mac's private sync key, and cuts any login or token out of a provider address
+  in `config.toml`. The copy holds your conversations, so keep it where you would keep the store.
 - **Dreaming:** if you set up `[datashard]`, `mnem0nic dream` makes one request to that address, a `GET` of its
   sign-in discovery path, and sends it no note. What `dream` finds stays on your Mac, in your terminal and in
   `dreaming/patterns.jsonl` ([Dreaming](#dreaming)).
@@ -672,12 +692,24 @@ parallel = 3                    # note calls at once, from 1 to 8
 semantic_inject = true          # past work on every prompt; off by default
 semantic_inject_limit = 5       # how many notes, from 1 to 20
 # rerank = true                 # uncomment to let the re-ranker order the best results (off by default)
+
+[context]
+compaction_note = true          # after Claude Code compacts a chat, start with your requests of that session
 ```
 
 With `semantic_inject` on, every prompt of 20 characters or more reaches Claude with the project's
 best-matching notes, as claude-mem's `CLAUDE_MEM_SEMANTIC_INJECT` does, so it sees past work before
 it starts. The notes go to Claude Code or Codex with the prompt. It works best with search by
 meaning (`mnem0nic embed`); without it, it hands over the notes that share words with the prompt.
+
+After Claude Code compacts a chat, the text a session starts with opens with a note that lists your own
+requests of that session, in your words, the newest and the first kept when they do not all fit in 3,000
+characters. Set `compaction_note = false` (or `"off"`, `"no"` or `0`), or `MNEM0NIC_COMPACTION_NOTE=off` for
+one run, to switch it off; the variable takes precedence over the file. A project you excluded gets no note.
+Claude Code's own summary of a compacted chat is not stored, and the ones an earlier version stored no longer
+show up in search, in `sessions` or in the counts. An older mnem0nic rejects a `config.toml` that has a
+`[context]` table, as it rejects any section it does not know, and cannot look up the project until the table is
+removed.
 
 The re-ranker is off by default: on real history it added about 40 to 70 ms to each question it
 reordered and gave no better first place. To turn it on, set `rerank = true` (or `1`, or `"on"` or
@@ -723,7 +755,7 @@ url = "https://datashard.example"
 The memory service has its own settings, under [Running as a Memory Service](#running-as-a-memory-service).
 Environment variables take precedence: `MNEM0NIC_OBSERVER_CLIENT`, `MNEM0NIC_OBSERVER_MODEL`,
 `MNEM0NIC_OBSERVER_CODEX_MODEL`, `MNEM0NIC_OBSERVER_PARALLEL`, `MNEM0NIC_SEMANTIC_INJECT` and
-`MNEM0NIC_SEMANTIC_INJECT_LIMIT` and `MNEM0NIC_RERANK`. `MNEM0NIC_REDACT_GENERIC` and
+`MNEM0NIC_SEMANTIC_INJECT_LIMIT`, `MNEM0NIC_RERANK` and `MNEM0NIC_COMPACTION_NOTE`. `MNEM0NIC_REDACT_GENERIC` and
 `MNEM0NIC_REDACT_LOG_MATCHES` are described under [Redaction](#redaction), and
 `MNEM0NIC_EXCLUDED_PROJECTS` under [Keeping Things Out](#keeping-things-out). `MNEM0NIC_HOME` moves the
 memory folder. For the installer, `MNEM0NIC_VERSION=0.2.0` pins a version and `MNEM0NIC_INSTALL_DIR`
@@ -748,12 +780,19 @@ sets the folder.
 | `mnem0nic devices`, `mnem0nic unpair NAME` | List your paired Macs; stop syncing with one |
 | `mnem0nic sync status`, `mnem0nic sync now` | See how sync is doing; sync at once |
 | `mnem0nic project merge OLD NEW` | Read a project's older memory as part of another |
+| `mnem0nic stats [--json]` | What is stored: per project its sessions, prompts, notes, size and last use, then the totals. Only reads |
+| `mnem0nic export DIR [--json]` | Write your notes, summaries, saved notes, to-dos and checkpoints as readable files. No conversation text. Only reads |
+| `mnem0nic backup [--to DIR]` | Copy your record files, the deletion list and `config.toml` to a new folder, with a checksum for each file |
+| `mnem0nic restore DIR [--replace] [--yes]` | Check a backup, then put it back; `--replace` moves the data you have now aside first |
+| `mnem0nic forget note ID`, `session ID`, `project NAME`, `temporary` `[--yes]` | Delete for good, here and on your paired Macs, after asking |
+| `mnem0nic notes retry [--since DATE] [--yes]` | Write again the notes that failed, after saying how many calls that takes |
 
 `mnem0nic help` lists every command.
 
 In Claude Code, `/mnem0nic` runs the commands that read: `/mnem0nic search "words"`, `/mnem0nic sessions`,
-`/mnem0nic get SESSION`, `/mnem0nic resume`, `/mnem0nic doctor`, `/mnem0nic devices`, `/mnem0nic notes history NAME`,
-and `daemon` or `sync` status. The output is shown as it is. Commands that change anything, and
+`/mnem0nic get SESSION`, `/mnem0nic resume`, `/mnem0nic doctor`, `/mnem0nic devices`, `/mnem0nic stats`,
+`/mnem0nic notes history NAME`, and `daemon` or `sync` status. The output is shown as it is. Commands that change
+anything or write files (`forget`, `backup`, `restore`, `export`, `notes retry`), and
 `search --all-projects`, a `--project` or `--home` of your own, and `dream`, run only in a terminal. Only you can run `/mnem0nic`; Claude can't call it on its own.
 Quote your words as in a terminal: `/mnem0nic search "what's new"`.
 
@@ -798,6 +837,74 @@ a warning and leaves the code at 0, so a script can rely on it.
 ```sh
 mnem0nic doctor --json              # the same report as JSON, for scripts
 ```
+
+## Seeing, Copying and Deleting What Is Stored
+
+```sh
+mnem0nic stats                      # what is stored, per project and in all
+mnem0nic export ~/mnem0nic-export   # your notes as files you can read
+mnem0nic backup                     # a copy you can put back
+mnem0nic forget project orchard-co/kestrel
+```
+
+- **`stats`** lists each project with its sessions, prompts, notes, size and last use, biggest first, then
+  the totals, the notes waiting or failed, and the size of the search index and the search models. It only
+  reads.
+- **`export DIR`** writes, for each project, its notes, session summaries, saved notes, to-dos and
+  checkpoints in time order, as Markdown (or JSON with `--json`). Conversation text and tool output are not in
+  it. The folder must be empty or new, and never inside the store. `--project NAME` exports one project.
+- **`forget`** deletes for good: one note (`forget note 1234`, the number `search` shows, or `S12` for a
+  summary), a session, a project (by name, id or folder), or every project that lives only in temporary
+  folders. It shows what goes and asks first; `--yes` skips the question where there is no terminal. It
+  removes the text from the files, the search index and the notes waiting to be written, and tells your
+  paired Macs, which delete it too; a Mac that was away deletes it when it next meets the Mac that made the
+  delete. A deletion is never undone by a sync or a restore. A single prompt cannot be deleted alone: delete its
+  session. `forget temporary` deletes only what this Mac wrote in those projects; records that came from another
+  Mac stay, and the question says how many. A session goes whole only when all of it is in such projects; one
+  that is also in another project loses only its notes and summaries in the temporary one, and the question
+  names it, and the other project, under "Stays". The first delete after an upgrade rewrites the whole index and can
+  take a minute on a large store; if that rewrite fails, the delete is recorded but not finished, `doctor` says
+  so, and mnem0nic tries again by itself. A claude-mem name that two projects share is not deleted with either:
+  the question names it, with its own command. `forget` also removes old copies of the index that an earlier
+  version left in `index/`, and says so. It does not touch Claude Code's own chat files, claude-mem's database, or a
+  backup you made: remove those yourself. Update every paired Mac first (see
+  [Syncing Your Macs](#syncing-your-macs)).
+- **`backup`** copies the record files of every project, the deletion list and `config.toml` into a new
+  folder (by default `~/.local/share/mnem0nic-backups/<date-time>`, or the one you give with `--to`), with a
+  `manifest.json` that holds the size and SHA-256 of each file. It is safe to run while you work. Not in it:
+  this Mac's private sync key, your pairings, the search index and the search models. A login or token in a
+  provider address in `config.toml` is cut out.
+- **`restore DIR`** checks every file against its checksum before it touches anything, and refuses a backup
+  from a newer mnem0nic or one that is not whole. A store that holds data is refused unless you add
+  `--replace`: then it shows what it will do and asks, moves the data you have now to
+  `projects.before-restore-<date-time>` next to it (nothing is deleted), puts the backup in, builds the search
+  index again and asks your paired Macs for their notes again. Your pairing is kept. So is your `config.toml`,
+  if you have one: the backup's is then saved beside it as `config.from-backup-<date-time>.toml`. What you deleted
+  after the backup stays deleted. Notes this Mac wrote after the backup are only in the data set aside: a paired
+  Mac does not send them back. If a step fails, the old data is put back as it was. If the restore is stopped
+  dead (Ctrl-C, a power cut), the next `restore`, `mnem0nic reindex` or start of the background program finishes
+  it, or puts everything back if it had not yet put the backup in; `mnem0nic doctor` says so, and where the old
+  data is, until then. Files Finder leaves in a backup folder (`.DS_Store`, `._*`, `.localized`) are ignored.
+  The search model is not restored: `mnem0nic embed` fetches it if it is missing.
+
+## When Notes Fail
+
+A note call can fail because a usage limit is reached, because you are signed out, or for a reason that passes.
+mnem0nic does not lose the note:
+
+- **A usage or rate limit** holds that program (`claude`, `codex`) until the time the message gives
+  (`resets 1am`, `resets at 7pm`, `resets 3:30pm`, `resets Dec 13 at 1am`, on this Mac's clock), or for 30
+  minutes when it gives none. Where the program gives its own status for a failure, that decides, not a word
+  in the text. **A sign-out** holds it for 30 minutes. No call is made while the hold lasts; embedding and
+  the other background work go on. When it ends, one call tests it before the rest.
+- **Anything else** is tried again after 5 minutes, then 30 minutes, then 2 hours, and then fails for
+  good. A turn too big for the model stops nothing else.
+- **A note keeps the time of its turn,** however late it is written.
+- **`mnem0nic doctor`** says what waits, and does not call it stuck: `claude on hold until 01:00 (limit): 12
+  waiting`. A session starts with `Notes on hold until 01:00: 12 waiting.` while any wait.
+- **`mnem0nic notes retry [--since 2026-12-01] [--yes]`** queues the notes that failed for good, says how many
+  calls that is (they use your plan) and asks first. It leaves out Claude Code's compaction summaries and turns
+  that are no longer stored. Run it twice and each note is still written once.
 
 ## Measuring Search
 
@@ -1002,7 +1109,8 @@ logged again.
 
 Upgrade by running the install command again, then `mnem0nic install`, then restart Claude Code or
 Codex: a session keeps the mnem0nic MCP server it started with until you restart it. Your memory,
-settings and pairings are kept.
+settings and pairings are kept. Upgrade every paired Mac before you use `mnem0nic forget`: a Mac that is not
+upgraded receives nothing logged after the first delete, notes and sessions too, until it is.
 
 When a release changes the search model, the background process downloads the new one by itself, once, when it
 next starts (a turn that ends in Claude Code or Codex starts it, with notes off and with no paired Mac too). It
