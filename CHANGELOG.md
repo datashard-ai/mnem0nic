@@ -6,6 +6,39 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+### Before you upgrade
+
+- **`mem_search` is gone, so a permission rule that names it covers nothing.** If you allow tools one by one, a rule for
+  `mcp__mnem0nic__mem_search` no longer covers memory search: allow `mcp__mnem0nic__search`,
+  `mcp__mnem0nic__timeline` and `mcp__mnem0nic__get_observations` instead (with the name your install gives the server).
+- **Change any skill or instruction of your own that calls `mem_search`** to call `search`.
+- **Restart open Claude Code and Codex sessions after the upgrade.** Each keeps the memory server it started with, and
+  still lists `mem_search`.
+
+### Changed
+
+- **`search` now looks in the saved conversations too.** Until now a search of the notes could not find a thing that
+  was only said in a reply, and an empty answer did not say so. `search` now answers with the table of notes, then a
+  block "From the saved chat" with at most 5 messages, each with the session and seq to read around it with
+  `memory_get`. The last line of every answer says what was searched, by words only or by words and meaning, and what was
+  left out and why: a type, obs_type, concepts, files or date filter, a later page, or a missing search model.
+- **The AI's own calls to its memory are never among the results**, and do not use up the places for results. That is
+  its memory tools, and `mnem0nic search`, `save` and `resume` when it runs them as a command; a command that only
+  mentions them (a commit message, a search of the code) is found like any other.
+- **`get_observations` opens session summaries and prompts.** Pass `S12` for a session summary and `P34` for a prompt, as
+  `search` shows them. A record whose messages are saved ends with a line that names the session and the seq range, and
+  the `memory_get` call that reads them (two calls, for the start and the end, when the turn is too long for one). A
+  note imported from claude-mem has no such line.
+
+### Removed
+
+- **The `mem_search` tool is no longer offered to the AI.** `search` does what it did, and also reads the saved
+  conversations. The step-by-step reading it guided is `search`, then `timeline`, then `get_observations`. The
+  instructions, the workflow text and the session start no longer mention it. The local HTTP door keeps its answer for
+  `/search` and adds the saved-chat block and the last line to it.
+
 ## [0.13.0] - 2026-12-27
 
 ### Before you upgrade
@@ -629,7 +662,8 @@ First public release.
   your history over.
 - **Install script** that checks each download's SHA-256 checksum.
 
-[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/datashard-ai/mnem0nic/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.14.0
 [0.13.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.13.0
 [0.12.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.12.0
 [0.11.0]: https://github.com/datashard-ai/mnem0nic/releases/tag/v0.11.0

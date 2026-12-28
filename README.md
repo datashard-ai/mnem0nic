@@ -112,8 +112,9 @@ Intel Macs and Windows are not supported. Linux on x86_64 is supported for the m
 ## Moving from claude-mem
 
 mnem0nic reads claude-mem's database directly, so your past sessions come with you, and your agent
-keeps the same MCP tools by the same names (`mem_search`, `timeline`, `get_observations` and the
-rest).
+keeps the same MCP tools by the same names (`search`, `timeline`, `get_observations` and the
+rest). The one it does not offer is `mem_search`: `search` does its job, and also reads the saved
+conversations.
 
 1. **Install, and import in the same step.** `mnem0nic install` finds claude-mem's database where
    claude-mem keeps it, even if you moved claude-mem's data folder, and asks whether to import it.
@@ -436,13 +437,13 @@ refused by an older one, as on a Mac. **Stop:** `docker compose stop`, and `dock
 
 ## MCP Tools
 
-claude-mem's tools, with the same names and parameters:
+claude-mem's tools, with the same names and parameters (all but `mem_search`):
 
 | Tool | What it does |
 |---|---|
-| `mem_search` | Search memory step by step: an index, then context, then the details you pick |
 | `save_memory` | Save a note, decision, correction or handoff of your own |
-| `search`, `timeline`, `get_observations` | Search with filters, see what happened around a note, read notes by id |
+| `search` | Search the notes and the saved conversations by words and meaning, with filters; its last line says what was searched |
+| `timeline`, `get_observations` | See what happened around a note; read notes, session summaries (`S12`) and prompts (`P34`) by id |
 | `get_tool_uses` | Read the original input and output of tool calls already found |
 | `work_state_write`, `work_state_read` | Keep to-do lists and working state across sessions |
 | `session_start_context` | Show the context a new session starts with |
@@ -452,7 +453,7 @@ mnem0nic's own tools, over the word-for-word conversations:
 
 | Tool | What it does |
 |---|---|
-| `memory_search` | Search earlier conversations by words and meaning |
+| `memory_search` | Search only the earlier conversations, by words and meaning (`search` reads them too) |
 | `memory_get` | Read the messages around a search result |
 | `memory_sessions` | List the project's recent sessions |
 | `memory_save`, `memory_resume` | Save a checkpoint of your work, and resume from it on the same branch |
