@@ -6,6 +6,21 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-29
+
+### Changed
+
+- **The memory takes less disk.** Tool calls and the log for paired Macs are stored compressed, and the numbers used to
+  search by meaning take less room. On a store of 2.3 GB the index is now 1.4 GB. Searches give the same results.
+- **There is nothing to do.** After the upgrade the background process converts your memory by itself, a piece at a time
+  (about a minute for 2.3 GB), and you can go on working meanwhile. The file gets smaller once nothing has happened for a
+  minute; that needs free disk space of about twice the size of the index.
+- **From this version on, open sessions move to a new version by themselves**, at their next memory request. No restart
+  and no `/mcp reconnect`. A session opened with 0.15.0 or before keeps working, but searches the notes by words alone
+  until it is closed or you type `/mcp reconnect mnem0nic` in it (in Codex, restart).
+- **An older mnem0nic cannot open a memory that this version has opened.** The README says how to go back
+  ("Going back to an older version").
+
 ## [0.15.0] - 2026-12-29
 
 ### Changed

@@ -1111,14 +1111,27 @@ logged again.
 
 ## Upgrade and Uninstall
 
-Upgrade by running the install command again, then `mnem0nic install`. A session that is already open keeps
-the mnem0nic MCP server it started with, so switch it to the new version:
-
-- **Claude Code:** type `/mcp reconnect mnem0nic` in each open session. The chat stays open.
-- **Codex:** restart it.
+Upgrade by running the install command again, then `mnem0nic install`. That is all: sessions that are already open
+move to the new version by themselves at their next memory request, and the background process converts your
+memory when a version stores it differently. Only a session opened with 0.15.0 or before cannot move: it goes on
+working as it is until you close it, or type `/mcp reconnect mnem0nic` in it (in Codex, restart).
 
 Your memory, settings and pairings are kept. Upgrade every paired Mac before you use `mnem0nic forget`: a Mac
 that is not upgraded receives nothing logged after the first delete, notes and sessions too, until it is.
+
+**Going back to an older version.** A version before 0.16.0 cannot open an index that 0.16.0 or later has opened. Your
+memory itself is in other files, so the older version can build its own index from them. Close your Claude Code and
+Codex sessions, then stop the background process, set the index aside, install the older version (here 0.15.0), and build:
+
+```sh
+mnem0nic daemon stop
+mkdir ~/.local/share/mnem0nic/index-newer
+mv ~/.local/share/mnem0nic/index/metadata.sqlite* ~/.local/share/mnem0nic/index-newer/
+curl -fsSL https://raw.githubusercontent.com/datashard-ai/mnem0nic/main/install.sh | MNEM0NIC_VERSION=0.15.0 sh
+mnem0nic reindex
+```
+
+Pair your Macs again afterwards: the list of paired Macs is in the index only.
 
 When a release changes the search model, the background process downloads the new one by itself, once, when it
 next starts (a turn that ends in Claude Code or Codex starts it, with notes off and with no paired Mac too). It
