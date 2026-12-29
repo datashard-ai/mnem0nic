@@ -6,6 +6,24 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-29
+
+### Changed
+
+- **Search finds more of what was only said in a conversation.** The saved conversations now have a search model of their
+  own, `shimmer-multilingual` (34 MB, once), which also finds a message that uses other words close to yours. In our
+  test of 45 questions whose answer is only in a reply, `search` had it in its results for 42, against 33 before. Notes
+  are searched as before. When no message holds every word, the answer says that these are the closest ones.
+- **The model comes by itself.** After the upgrade the background process downloads it and indexes your conversations;
+  until it has finished, search works as before. The index takes about 2 MB of disk for every 1,000 messages, and the
+  background process about 120 MB more memory while you search.
+- **To do without it,** delete `models/shimmer-multilingual-b55d696f` in the store; it is not downloaded again unless you
+  run `mnem0nic embed`.
+- **`mnem0nic doctor` has a new line, "Chat search model".**
+- **After an upgrade, open Claude Code sessions need no restart.** Type `/mcp reconnect mnem0nic` in each one: it moves
+  to the new version and the chat stays open. This works for the upgrade to 0.14.0 too. Codex still needs a restart.
+  `mnem0nic install` and the README now say so.
+
 ## [0.14.0] - 2026-12-28
 
 ### Before you upgrade

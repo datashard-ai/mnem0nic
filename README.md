@@ -57,7 +57,7 @@ Then restart Claude Code or Codex. That's it.
 - The first command downloads the latest release, checks its SHA-256 checksum and puts `mnem0nic`
   in `~/.local/bin`.
 - The second sets mnem0nic up for all your projects, in each CLI signed in with its own paid plan,
-  after a dated backup of each settings file it changes, and downloads the search model (268 MB, once)
+  after a dated backup of each settings file it changes, and downloads the two search models (302 MB, once)
   for search by meaning.
 - **Coming from claude-mem?** `mnem0nic install` finds your claude-mem history and offers to import
   it. Press Enter.
@@ -144,7 +144,7 @@ conversations.
    `~/.claude-mem`. To keep claude-mem installed but off instead:
    `claude plugin disable claude-mem@thedotmack`. Then restart Claude Code.
 
-4. **Search by meaning** comes with install: it downloads the search model once and indexes your
+4. **Search by meaning** comes with install: it downloads the search models once and indexes your
    imported history too. With `--no-model`, `mnem0nic embed` does it later.
 
 The import adds only what is new, so you can keep both for a while, import again, then switch. When
@@ -184,7 +184,7 @@ flowchart LR
 If a note call is stopped by a usage limit or a sign-out, mnem0nic waits and tries again instead of losing
 the note: see [When Notes Fail](#when-notes-fail).
 
-A background process starts when it is needed, writes the notes, holds the embedding model, and exits
+A background process starts when it is needed, writes the notes, holds the search models, and exits
 after 15 idle minutes. It listens only on `127.0.0.1`, with a private token, unless you turn on the
 [memory service's](#running-as-a-memory-service) HTTP door.
 
@@ -278,7 +278,7 @@ creates `/etc/mnem0nic/env`, readable only by root, for them), then start the se
 must be `https`, except for a provider on the same machine, and a redirect is never followed, so the key
 cannot be sent anywhere else. With the door on and no token set, the daemon refuses to start. The daemon
 does not exit when idle while the door is on. `sudo -u mnem0nic mnem0nic --home /var/lib/mnem0nic embed`
-downloads the search model, as on a Mac. After an upgrade that changes the search model, the service fetches the new
+downloads the search models, as on a Mac. After an upgrade that changes the search model, the service fetches the new
 one by itself when it starts, by the same rule as on a Mac (the old model's folder must still be there and the
 disk needs about 800 MB free). With no route to the internet, search stays on words only and the service tries again every 30
 minutes; the `embed` command above fetches the model at once.
@@ -671,7 +671,7 @@ custom = [
   something, and a hook or command that redacts nothing reads nothing. The background process reads
   it at the start of each claude-mem import, with the environment it was started with; its other jobs
   redact nothing. The memory server reads it when it first saves a note and keeps those settings, so
-  restart Claude Code or Codex after a change.
+  after a change type `/mcp reconnect mnem0nic` in each open Claude Code session, and restart Codex.
 - **Older versions.** An older mnem0nic rejects a `config.toml` that has a `[redaction]` section, and
   cannot look up the project until the section is removed. Without the section, nothing changes.
 - **Paired Macs.** Update both together. A Mac still on an older version can hold a claude-mem record
@@ -722,8 +722,9 @@ for five results or more with a question of six words or more that holds nothing
 or a path, a small model (TinyBERT, run by the memory daemon) reads the first ten results with your
 question and puts the best match first. A short lookup, a path or an identifier is never reordered.
 Claude Code sessions that are already open keep the setting they started with, and use a re-ranker
-downloaded later only after they restart. Do not put that line in a `config.toml` that an older
-mnem0nic also reads: it rejects the key, and cannot look up the project until the line is removed.
+downloaded later only after you type `/mcp reconnect mnem0nic` in them or restart them. Do not put that
+line in a `config.toml` that an older mnem0nic also reads: it rejects the key, and cannot look up the
+project until the line is removed.
 
 If your company runs a Datashard, `mnem0nic dream` ([Dreaming](#dreaming)) needs two more things in the same
 file: the address of that Datashard, and which of your projects belong to which of its sections.
@@ -766,11 +767,11 @@ sets the folder.
 
 | Command | What it does |
 |---|---|
-| `mnem0nic install [--no-import] [--no-model]` | Set up the hooks and MCP server, download the search model (`--no-model` skips it; the re-ranker is fetched too only if it is switched on), and offer to import claude-mem's history |
+| `mnem0nic install [--no-import] [--no-model]` | Set up the hooks and MCP server, download the search models (`--no-model` skips them; the re-ranker is fetched too only if it is switched on), and offer to import claude-mem's history |
 | `mnem0nic uninstall [--purge]` | Remove them; `--purge` also deletes your memory |
 | `mnem0nic search "words"` | Search this project's sessions from the terminal |
 | `mnem0nic sessions` | List this project's recent sessions |
-| `mnem0nic embed` | Download the search model, and the re-ranker if it is switched on, when install didn't, and index what is new |
+| `mnem0nic embed` | Download the search models, and the re-ranker if it is switched on, when install didn't, and index what is new |
 | `mnem0nic import-claude-mem` | Import your claude-mem history |
 | `mnem0nic daemon status` | Show the background process |
 | `mnem0nic doctor [--json]` | Check that mnem0nic is working: store, hooks, background process, search model, notes, sync. Only reads |
@@ -813,8 +814,10 @@ mnem0nic doctor
 - **The background process:** whether it is running, and if so, whether it is the same build as the program.
   A background process that has left its record behind but does not answer is a warning.
 - **The search model:** that it is downloaded, and, after an upgrade that changes the model, whether the new
-  one is still downloading or missing. Without it, search matches words only. The re-ranker is
-  shown as on or off, but never as a warning.
+  one is still downloading or missing. Without it, search matches words only.
+- **The chat search model:** that it is downloaded. Without it, the saved conversations are searched as the notes are,
+  by words and meaning, and less is found.
+- **The re-ranker:** whether it is on or off. It is never a warning.
 - **Notes and background jobs:** how many notes there are and how recent the newest is, and the background
   jobs (notes, embedding, sync): how many are waiting, whether the oldest has waited more than an hour,
   and whether any has failed. A job that failed within the last 7 days is a warning; older failures are
@@ -1108,10 +1111,14 @@ logged again.
 
 ## Upgrade and Uninstall
 
-Upgrade by running the install command again, then `mnem0nic install`, then restart Claude Code or
-Codex: a session keeps the mnem0nic MCP server it started with until you restart it. Your memory,
-settings and pairings are kept. Upgrade every paired Mac before you use `mnem0nic forget`: a Mac that is not
-upgraded receives nothing logged after the first delete, notes and sessions too, until it is.
+Upgrade by running the install command again, then `mnem0nic install`. A session that is already open keeps
+the mnem0nic MCP server it started with, so switch it to the new version:
+
+- **Claude Code:** type `/mcp reconnect mnem0nic` in each open session. The chat stays open.
+- **Codex:** restart it.
+
+Your memory, settings and pairings are kept. Upgrade every paired Mac before you use `mnem0nic forget`: a Mac
+that is not upgraded receives nothing logged after the first delete, notes and sessions too, until it is.
 
 When a release changes the search model, the background process downloads the new one by itself, once, when it
 next starts (a turn that ends in Claude Code or Codex starts it, with notes off and with no paired Mac too). It
@@ -1131,6 +1138,10 @@ release, but only once `mnem0nic doctor` shows the new search model present: rem
 still pending stops the automatic download, and `mnem0nic embed` then fetches the model. While your notes are
 indexed again, search by meaning covers only the notes indexed so far (the old and new indexes are never mixed),
 and search by words is not affected.
+
+The model that searches your saved conversations (34 MB) is downloaded by the same background process, the first time
+it runs a version that has it, if your memory has the search model. Until it is there and your conversations are indexed
+with it, they are searched as before. Delete its folder, `models/shimmer-multilingual-b55d696f`, to do without it.
 
 ```sh
 mnem0nic uninstall            # removes the hooks and MCP server, keeps your memory

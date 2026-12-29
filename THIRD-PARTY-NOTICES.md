@@ -374,6 +374,7 @@ The crates compiled into the macOS build, with their declared licences. Where a 
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | mio | 1.2.4 | MIT | https://github.com/tokio-rs/mio |
 | model2vec-rs | 0.3.0 | see its licence file | https://github.com/MinishLab/model2vec-rs |
+| model2vec-rs | 0.6.1 | see its licence file | https://github.com/MinishLab/model2vec-rs |
 | monostate | 0.1.18 | MIT OR Apache-2.0 | https://github.com/dtolnay/monostate |
 | monostate-impl | 0.1.18 | MIT OR Apache-2.0 | https://github.com/dtolnay/monostate |
 | ndarray | 0.15.6 | MIT OR Apache-2.0 | https://github.com/rust-ndarray/ndarray |
@@ -7456,7 +7457,7 @@ THE SOFTWARE.
 
 ### LICENSE
 
-Used by: model2vec-rs 0.3.0
+Used by: model2vec-rs 0.3.0, model2vec-rs 0.6.1
 
 ```
 MIT License
