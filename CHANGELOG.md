@@ -6,6 +6,16 @@ All notable changes to mnem0nic are recorded here. The format follows
 
 ## [Unreleased]
 
+These are the files for running the memory service; the program is unchanged.
+
+### Added
+
+- **AWS template.** `aws/mnem0nic.cfn.yaml` sets the memory service up on one EC2 server.
+
+### Changed
+
+- **The container downloads the search models by itself** before the service starts, and pins release 0.16.0.
+
 ## [0.16.0] - 2026-12-29
 
 ### Changed

@@ -1,0 +1,242 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  mnem0nic memory service on one EC2 server: the published Docker Compose setup, an encrypted data
+  disk for the memory, no open ports unless you name a client security group.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The network the server runs in.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: A subnet of that network with a route to the internet (the server downloads Docker, mnem0nic and the search model).
+  AssignPublicIp:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: "true for a public subnet. false for a private subnet with a NAT gateway."
+  ClientSecurityGroupId:
+    Type: String
+    Default: ""
+    Description: Optional. Servers in this security group may call port 8787. Empty means nobody but the server itself (reach it through Session Manager).
+  ProjectName:
+    Type: String
+    Default: pipeline
+    AllowedPattern: "[A-Za-z0-9._-]+"
+    Description: The project the memory belongs to.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    AllowedValues: [t4g.small, t4g.medium, t4g.large, m7g.medium, m7g.large]
+    Description: ARM (Graviton) sizes only.
+  DataVolumeSize:
+    Type: Number
+    Default: 20
+    MinValue: 10
+    Description: Size of the data disk in GB.
+  Version:
+    Type: String
+    Default: "0.16.0"
+    AllowedPattern: "[0-9]+\\.[0-9]+\\.[0-9]+"
+    Description: The mnem0nic release to install.
+  Sha256Arm64:
+    Type: String
+    Default: 2acade805df2ca1551e4db30e002cd42d1949a03dec428289dcf7aeb97711b32
+    AllowedPattern: "[0-9a-f]{64}"
+    Description: The SHA-256 of that release's Linux aarch64 file, from its .sha256 file. Change it together with Version.
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/26.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu 26.04 LTS for ARM. Leave as it is.
+
+Conditions:
+  HasClient: !Not [!Equals [!Ref ClientSecurityGroupId, ""]]
+
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: mnem0nic memory service
+      VpcId: !Ref VpcId
+
+  ClientIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasClient
+    Properties:
+      GroupId: !Ref SecurityGroup
+      IpProtocol: tcp
+      FromPort: 8787
+      ToPort: 8787
+      SourceSecurityGroupId: !Ref ClientSecurityGroupId
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Profile
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref SecurityGroup]
+          AssociatePublicIpAddress: !Ref AssignPublicIp
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: !Ref AWS::StackName }
+
+  # The memory lives here. Deleting the stack leaves a snapshot of it.
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Server.AvailabilityZone
+      Size: !Ref DataVolumeSize
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-data" }
+
+  DataAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      InstanceId: !Ref Server
+      VolumeId: !Ref DataVolume
+      Device: /dev/sdf
+
+  Ready:
+    Type: AWS::CloudFormation::WaitConditionHandle
+
+  Setup:
+    Type: AWS::SSM::Document
+    Properties:
+      DocumentType: Command
+      Content:
+        schemaVersion: "2.2"
+        description: Install and start mnem0nic.
+        mainSteps:
+          - action: aws:runShellScript
+            name: install
+            inputs:
+              timeoutSeconds: "1500"
+              runCommand:
+                - !Sub |
+                  #!/bin/bash
+                  set -euo pipefail
+                  fail() { curl -sS -X PUT -H 'Content-Type:' --data-binary "{\"Status\":\"FAILURE\",\"Reason\":\"$1\",\"UniqueId\":\"setup\",\"Data\":\"-\"}" '${Ready}'; exit 1; }
+                  trap 'fail "setup failed at line $LINENO, see its log in Systems Manager, Run Command"' ERR
+                  cloud-init status --wait >/dev/null || true
+
+                  export DEBIAN_FRONTEND=noninteractive
+                  apt-get -o DPkg::Lock::Timeout=600 update -q
+                  apt-get -o DPkg::Lock::Timeout=600 install -y -q docker.io docker-compose-v2 docker-buildx
+
+                  # The data disk, found by its volume id. It is formatted only when it holds no file system.
+                  id='${DataVolume}'
+                  dev="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo "$id" | tr -d -)"
+                  for i in $(seq 120); do [ -e "$dev" ] && break; sleep 2; done
+                  [ -e "$dev" ] || fail "data disk did not appear"
+                  # blkid answers 2 when the disk holds nothing. Any other failure stops here, with the disk untouched.
+                  found=0; blkid "$dev" >/dev/null || found=$?
+                  if [ "$found" = 2 ]; then mkfs.ext4 -q -L mnem0nic "$dev"; elif [ "$found" != 0 ]; then fail "could not read the data disk"; fi
+                  mkdir -p /mnt/mnem0nic
+                  grep -q ' /mnt/mnem0nic ' /etc/fstab || echo "UUID=$(blkid -s UUID -o value "$dev") /mnt/mnem0nic ext4 defaults,nofail 0 2" >> /etc/fstab
+                  mountpoint -q /mnt/mnem0nic || mount /mnt/mnem0nic
+                  # Docker starts only once the data disk is mounted, also after a reboot.
+                  mkdir -p /etc/systemd/system/docker.service.d
+                  printf '[Unit]\nRequiresMountsFor=/mnt/mnem0nic\n' > /etc/systemd/system/docker.service.d/mnem0nic.conf
+                  systemctl daemon-reload
+                  install -d -m 0700 -o 10001 -g 10001 /mnt/mnem0nic/store
+                  install -d -m 0755 /mnt/mnem0nic/app
+                  cd /mnt/mnem0nic/app
+
+                  # The container files are fetched once. A later run of this setup keeps yours, and the release you upgraded to.
+                  if [ ! -e compose.yaml ]; then
+                    base='https://raw.githubusercontent.com/datashard-ai/mnem0nic/v${Version}/docker'
+                    for f in Dockerfile compose.yaml config.toml env.example; do curl -fsSL --retry 3 -o "$f.new" "$base/$f"; done
+                    mv Dockerfile.new Dockerfile
+                    mv env.example.new env.example
+                    sed -e 's/VERSION: ".*"/VERSION: "${Version}"/' -e 's/SHA256_ARM64: ".*"/SHA256_ARM64: "${Sha256Arm64}"/' compose.yaml.new > compose.yaml
+                    rm compose.yaml.new
+                  fi
+                  if [ -n '${ClientSecurityGroupId}' ]; then
+                    sed -i 's/"127.0.0.1:8787:8787"/"8787:8787"/' compose.yaml
+                    grep -q '"8787:8787"' compose.yaml || fail "could not open port 8787 in compose.yaml"
+                  else
+                    sed -i 's/"8787:8787"/"127.0.0.1:8787:8787"/' compose.yaml
+                  fi
+
+                  # Kept across a rebuild of the server: your settings and the token.
+                  if [ ! -e config.toml ]; then
+                    sed -e 's/^project = .*/project = "${ProjectName}"/' -e '/^\[observer\]/,$d' config.toml.new > config.toml
+                    rm config.toml.new
+                  fi
+                  chmod 0644 config.toml
+                  if [ ! -e .env ]; then
+                    (umask 077; sed "s/^MNEM0NIC_HTTP_TOKEN=.*/MNEM0NIC_HTTP_TOKEN=$(openssl rand -hex 32)/" env.example > .env)
+                  fi
+
+                  docker volume inspect mnem0nic-data >/dev/null 2>&1 || docker volume create --driver local --opt type=none --opt o=bind --opt device=/mnt/mnem0nic/store mnem0nic-data
+                  docker compose build -q
+                  docker compose up -d
+                  docker compose run --rm mnem0nic embed || echo "search model not downloaded yet: search matches words only until it is"
+
+                  token=$(grep '^MNEM0NIC_HTTP_TOKEN=' .env | cut -d= -f2)
+                  ok=
+                  for i in $(seq 30); do
+                    curl -fsS -m 5 -X POST http://127.0.0.1:8787/ping -H "Authorization: Bearer $token" -d '{}' >/dev/null && ok=1 && break
+                    sleep 2
+                  done
+                  [ -n "$ok" ] || fail "the service did not answer"
+                  curl -sS -X PUT -H 'Content-Type:' --data-binary '{"Status":"SUCCESS","Reason":"running","UniqueId":"setup","Data":"ok"}' '${Ready}'
+
+  SetupRun:
+    Type: AWS::SSM::Association
+    DependsOn: DataAttachment
+    Properties:
+      Name: !Ref Setup
+      Targets:
+        - Key: InstanceIds
+          Values: [!Ref Server]
+
+  Running:
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: SetupRun
+    Properties:
+      Handle: !Ref Ready
+      Timeout: "1800"
+      Count: 1
+
+Outputs:
+  InstanceId:
+    Value: !Ref Server
+  DataVolumeId:
+    Value: !Ref DataVolume
+  PrivateAddress:
+    Value: !Sub "http://${Server.PrivateIp}:8787"
+  Connect:
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Server}"
+  Forward:
+    Value: !Sub "aws ssm start-session --region ${AWS::Region} --target ${Server} --document-name AWS-StartPortForwardingSession --parameters portNumber=8787,localPortNumber=8787"

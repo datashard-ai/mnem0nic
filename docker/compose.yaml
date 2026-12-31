@@ -6,16 +6,47 @@
 #   edit config.toml         ("project")
 # Then: docker compose build && docker compose up -d
 
+x-build: &build
+  context: .
+  # The release to install and the SHA-256 of its two Linux files. Change all three together
+  # on an upgrade; the checksums are in each release's .sha256 files.
+  args:
+    VERSION: "0.16.0"
+    SHA256_ARM64: "2acade805df2ca1551e4db30e002cd42d1949a03dec428289dcf7aeb97711b32"
+    SHA256_AMD64: "59f49f0b5202926cdd332ab3c5110a8d7cad08c9ae34c09c42d98e32243c885d"
+
 services:
+  # Runs once before the service: downloads the search models into the store, and does nothing
+  # when they are there. With no route to the internet it says so, and the service starts anyway.
+  models:
+    build: *build
+    entrypoint: ["sh", "-c", "mnem0nic embed || echo 'search models not downloaded: search matches words only'"]
+    restart: "no"
+    init: true
+    volumes:
+      - type: volume
+        source: mnem0nic-data
+        target: /var/lib/mnem0nic
+      - type: bind
+        source: ./config.toml
+        target: /var/lib/mnem0nic/config.toml
+        read_only: true
+        bind:
+          selinux: z
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   mnem0nic:
-    build:
-      context: .
-      # The release to install and the SHA-256 of its two Linux files. Change all three together
-      # on an upgrade; the checksums are in each release's .sha256 files.
-      args:
-        VERSION: "0.10.0"
-        SHA256_ARM64: "54e83161953a2bcf037a89b59e881f84546cda0bd9d60f045d94b4a074c506b9"
-        SHA256_AMD64: "f6226ef33245dff11ce7214a1c391053943fb14c23c924aeceba50db297eeada"
+    build: *build
+    # The search models are in the store before the service starts.
+    depends_on:
+      models:
+        condition: service_completed_successfully
     # A fixed name stops "up --scale" from starting a second daemon. A second store on this host
     # needs its own name and host port.
     container_name: mnem0nic

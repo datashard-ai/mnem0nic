@@ -9,9 +9,9 @@ ARG BASE=debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c
 # Stage 1: download and verify. curl and the CA certificates stay in this stage.
 FROM ${BASE} AS fetch
 ARG TARGETARCH
-ARG VERSION=0.10.0
-ARG SHA256_ARM64=54e83161953a2bcf037a89b59e881f84546cda0bd9d60f045d94b4a074c506b9
-ARG SHA256_AMD64=f6226ef33245dff11ce7214a1c391053943fb14c23c924aeceba50db297eeada
+ARG VERSION=0.16.0
+ARG SHA256_ARM64=2acade805df2ca1551e4db30e002cd42d1949a03dec428289dcf7aeb97711b32
+ARG SHA256_AMD64=59f49f0b5202926cdd332ab3c5110a8d7cad08c9ae34c09c42d98e32243c885d
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*

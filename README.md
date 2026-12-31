@@ -354,9 +354,9 @@ SHA-256 pinned in `compose.yaml`.
    `MNEM0NIC_OBSERVER_API_KEY` and `MNEM0NIC_OBSERVER_API_BASE_URL`. Keep `.env` out of version control.
 5. **Edit `config.toml`:** `project`, and the `[observer]` model. Leave `listen` as it is.
 6. **Build and start:** `docker compose build`, then `docker compose up -d`.
-7. **Download the search model** into the volume: `docker compose run --rm mnem0nic embed`. It can run
-   before the first start or while the service is up, and the service picks the model up with no restart.
-   Until then search matches words only.
+7. **The search models download by themselves** on the first start: a one-time `models` service puts them in the
+   volume before the service starts. With no route to the internet the service still starts, and search matches
+   words only; run `docker compose up -d` again once there is one.
 8. **Try it** from the same machine:
 
 ```sh
@@ -382,11 +382,11 @@ conversations and checkpoints; the records you save are searched through the doo
 `daemon.json` as stale and tries to start a daemon of its own, which exits. `docker compose restart
 mnem0nic` puts that right. `embed` is the one command for `run`, as it never calls the daemon.
 
-**Upgrade:** change `VERSION` and both checksums in `compose.yaml`, then `docker compose build` and
-`docker compose up -d`. The store and `config.toml` stay. When the new release changes the search model, the
-service downloads it by itself when it starts, if the volume still holds the old model's folder, and the container needs a route to
-the internet for that; without one, search stays on words only and the service tries again every 30 minutes.
-`docker compose run --rm mnem0nic embed` fetches the model at once. A store written by a newer mnem0nic is
+**Upgrade:** stop the service first (`docker compose stop`) and back up the store. Then change `VERSION` and both
+checksums in `compose.yaml`, and run `docker compose build` and `docker compose up -d`. The store and `config.toml`
+stay. When the new release changes the search model, the `models` service fetches it before the service starts, which
+can take a while. With no route to the internet the service starts anyway, search stays on words only, and it tries
+again every 30 minutes. A store written by a newer mnem0nic is
 refused by an older one, as on a Mac. **Stop:** `docker compose stop`, and `docker compose start` to run it again;
 `docker compose down` removes the container and keeps the store.
 
@@ -434,6 +434,44 @@ refused by an older one, as on a Mac. **Stop:** `docker compose stop`, and `dock
     -v mnem0nic-data:/var/lib/mnem0nic \
     -v "$PWD/config.toml:/var/lib/mnem0nic/config.toml:ro,z" mnem0nic
   ```
+
+### Running on AWS
+
+[`aws/mnem0nic.cfn.yaml`](aws/mnem0nic.cfn.yaml) is a CloudFormation template that sets the container setup up
+on one EC2 server: an ARM server with Ubuntu 26.04 LTS, an encrypted disk for the memory, and no open ports.
+
+**What you need:** an AWS account, a network (VPC) and a subnet with a route to the internet, and on your own
+computer the AWS CLI with the Session Manager plugin. You pay AWS for the server, its disks and, in a public
+subnet, its public address.
+
+```sh
+aws cloudformation deploy --stack-name mnem0nic --template-file mnem0nic.cfn.yaml \
+  --capabilities CAPABILITY_IAM \
+  --parameter-overrides VpcId=vpc-EXAMPLE SubnetId=subnet-EXAMPLE
+aws cloudformation describe-stacks --stack-name mnem0nic --query "Stacks[0].Outputs"
+```
+
+The stack finishes only when the service answers. To reach it from your computer, run the `Forward` command from
+the outputs, and take the token from the server (`Connect` command):
+
+```sh
+sudo grep MNEM0NIC_HTTP_TOKEN /mnt/mnem0nic/app/.env
+curl -s -X POST http://127.0.0.1:8787/ping -H "Authorization: Bearer YOUR_TOKEN" -d '{}'
+```
+
+- **Letting your own servers in:** add `ClientSecurityGroupId=sg-EXAMPLE`. Servers in that group reach the door at
+  the `PrivateAddress` output. The door speaks plain HTTP: keep it inside your network.
+- **Settings:** in `/mnt/mnem0nic/app`: `config.toml` and `.env`. For notes written by a model, add the
+  `[observer]` table and the provider's key and address there, then `sudo docker compose up -d --force-recreate`.
+- **Do not update the stack** once it runs. An update can try to replace the server and fail, and it does not change
+  the project name or grow the file system. Change settings on the server.
+- **Upgrade on the server:** in `/mnt/mnem0nic/app`, run `sudo docker compose stop`, take a snapshot of the data disk,
+  change `VERSION` and `SHA256_ARM64` in `compose.yaml`, then `sudo docker compose build` and `sudo docker compose up -d`.
+- **Backups:** take snapshots of the data disk (the `DataVolumeId` output) with the service stopped.
+- **Deleting the stack:** run `sudo docker compose stop` on the server first, so the last snapshot is a clean one.
+  AWS bills that snapshot until you delete it.
+- **If the stack fails:** add `--disable-rollback` to the deploy command and run it again, so the server stays.
+  Systems Manager, Run Command, shows the setup's output.
 
 ## MCP Tools
 
